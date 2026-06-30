@@ -1,0 +1,1746 @@
+<!DOCTYPE html>
+<html lang="zh-CN">
+<head>
+    <meta charset="UTF-8">
+    <meta name="viewport" content="width=device-width, initial-scale=1.0, maximum-scale=1.0, user-scalable=no">
+    <title>价值观大冒险</title>
+    <style>
+        * {
+            margin: 0;
+            padding: 0;
+            box-sizing: border-box;
+        }
+        html, body {
+            width: 100%;
+            height: 100%;
+            overflow: hidden;
+            touch-action: none;
+            -webkit-touch-callout: none;
+            -webkit-user-select: none;
+            user-select: none;
+        }
+        body {
+            background: linear-gradient(180deg, #FFF5E6 0%, #FFE4CC 100%);
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            font-family: 'Microsoft YaHei', sans-serif;
+        }
+        #gameContainer {
+            position: relative;
+            width: 100%;
+            height: 100%;
+            max-width: 450px;
+            max-height: 800px;
+        }
+        #gameCanvas {
+            width: 100%;
+            height: 100%;
+            display: block;
+        }
+        /* 虚拟按键样式 */
+        #controls {
+            position: absolute;
+            bottom: 0;
+            left: 0;
+            width: 100%;
+            height: 160px;
+            pointer-events: none;
+            display: flex;
+            justify-content: space-between;
+            padding: 0 15px;
+            align-items: flex-end;
+        }
+        .ctrl-btn {
+            position: absolute;
+            width: 65px;
+            height: 65px;
+            border-radius: 50%;
+            background: rgba(255, 103, 0, 0.7);
+            border: 3px solid rgba(255, 255, 255, 0.5);
+            color: white;
+            font-size: 24px;
+            display: flex;
+            justify-content: center;
+            align-items: center;
+            pointer-events: auto;
+            touch-action: none;
+            -webkit-tap-highlight-color: transparent;
+            box-shadow: 0 4px 15px rgba(0, 0, 0, 0.3);
+            transition: transform 0.1s, background 0.1s;
+            user-select: none;
+        }
+        .ctrl-btn:active, .ctrl-btn.active {
+            transform: scale(0.9);
+            background: rgba(255, 70, 0, 0.9);
+        }
+        #btnLeft {
+            left: 15px;
+            bottom: 20px;
+        }
+        #btnRight {
+            left: 90px;
+            bottom: 20px;
+        }
+        #btnJump {
+            right: 15px;
+            bottom: 20px;
+            width: 75px;
+            height: 75px;
+            font-size: 20px;
+        }
+        @media (max-height: 600px) {
+            #controls {
+                height: 120px;
+            }
+            .ctrl-btn {
+                width: 55px;
+                height: 55px;
+                font-size: 20px;
+            }
+            #btnLeft { left: 10px; bottom: 15px; }
+            #btnRight { left: 75px; bottom: 15px; }
+            #btnJump { width: 65px; height: 65px; right: 10px; bottom: 15px; }
+        }
+    </style>
+</head>
+<body>
+    <div id="gameContainer">
+        <canvas id="gameCanvas"></canvas>
+        <div id="controls">
+            <button id="btnLeft" class="ctrl-btn">◀</button>
+            <button id="btnRight" class="ctrl-btn">▶</button>
+            <button id="btnJump" class="ctrl-btn">跳</button>
+        </div>
+    </div>
+
+    <script>
+    // ==================== 游戏配置 ====================
+    const CONFIG = {
+        GRAVITY: 0.55,
+        JUMP_FORCE: -13,
+        MOVE_SPEED: 4,
+        FRICTION: 0.85,
+        PLAYER_WIDTH: 28,
+        PLAYER_HEIGHT: 36,
+        BUBBLE_SIZE: 28,
+        MAX_LIVES: 3,
+        MIN_BUBBLE_DISTANCE: 150,
+        CANVAS_WIDTH: 400,
+        CANVAS_HEIGHT: 700
+    };
+
+    // 价值观定义
+    const VALUES = {
+        correct: [
+            { name: '真诚热爱', points: 20 },
+            { name: '和用户交朋友', points: 10 },
+            { name: '工程师思维', points: 10 },
+            { name: '主人翁精神', points: 10 },
+            { name: '信任第一', points: 10 },
+            { name: '共创共识', points: 10 },
+            { name: '结果导向', points: 10 },
+            { name: '坚韧乐观', points: 10 },
+            { name: '持续成长', points: 10 }
+        ],
+        wrong: [
+            { name: '创新', points: -10 },
+            { name: '多元', points: -10 },
+            { name: '务实', points: -10 },
+            { name: '追求卓越', points: -10 }
+        ]
+    };
+
+    // 竖屏关卡配置 - 从下往上
+    const LEVELS = [
+        {
+            name: '初心之旅',
+            height: 1400,
+            platforms: [
+                // 底部起点平台
+                { x: 100, y: 600, w: 200, h: 30 },
+                // 逐步上升的平台
+                { x: 50, y: 520, w: 120, h: 20 },
+                { x: 230, y: 480, w: 120, h: 20 },
+                { x: 120, y: 400, w: 150, h: 20 },
+                { x: 280, y: 340, w: 100, h: 20 },
+                { x: 80, y: 280, w: 130, h: 20 },
+                { x: 220, y: 220, w: 120, h: 20 },
+                { x: 100, y: 150, w: 140, h: 20 },
+                // 顶部终点平台
+                { x: 150, y: 60, w: 100, h: 25 }
+            ],
+            spikes: [],
+            values: [
+                { ...VALUES.correct[1], x: 100, y: 450 },
+                { ...VALUES.correct[2], x: 290, y: 370 },
+                { ...VALUES.correct[3], x: 150, y: 310 },
+                { ...VALUES.correct[4], x: 90, y: 210 },
+                { ...VALUES.wrong[0], x: 260, y: 490 },
+                { ...VALUES.wrong[1], x: 280, y: 240 }
+            ],
+            flag: { x: 200, y: 20 }
+        },
+        {
+            name: '团队之路',
+            height: 1900,
+            platforms: [
+                // 底部起点
+                { x: 80, y: 700, w: 180, h: 30 },
+                // 上升路径
+                { x: 200, y: 620, w: 100, h: 20 },
+                { x: 50, y: 560, w: 100, h: 20 },
+                { x: 250, y: 500, w: 120, h: 20 },
+                { x: 100, y: 430, w: 100, h: 20 },
+                { x: 280, y: 360, w: 100, h: 20 },
+                { x: 60, y: 290, w: 130, h: 20 },
+                { x: 200, y: 220, w: 100, h: 20 },
+                { x: 300, y: 150, w: 80, h: 20 },
+                { x: 120, y: 80, w: 120, h: 25 }
+            ],
+            spikes: [],
+            values: [
+                { ...VALUES.correct[5], x: 240, y: 560 },
+                { ...VALUES.correct[6], x: 290, y: 440 },
+                { ...VALUES.correct[7], x: 80, y: 380 },
+                { ...VALUES.correct[8], x: 110, y: 220 },
+                { ...VALUES.wrong[2], x: 330, y: 390 },
+                { ...VALUES.wrong[3], x: 320, y: 80 }
+            ],
+            flag: { x: 180, y: 30 }
+        },
+        {
+            name: '成长之巅',
+            height: 2400,
+            platforms: [
+                // 底部起点
+                { x: 100, y: 900, w: 160, h: 30 },
+                // 更大间距的挑战
+                { x: 50, y: 800, w: 90, h: 20 },
+                { x: 260, y: 750, w: 90, h: 20 },
+                { x: 150, y: 670, w: 80, h: 20 },
+                { x: 40, y: 580, w: 100, h: 20 },
+                { x: 270, y: 510, w: 90, h: 20 },
+                { x: 130, y: 430, w: 100, h: 20 },
+                { x: 280, y: 350, w: 80, h: 20 },
+                { x: 60, y: 270, w: 110, h: 20 },
+                { x: 220, y: 190, w: 90, h: 20 },
+                { x: 100, y: 110, w: 120, h: 25 },
+                { x: 180, y: 30, w: 80, h: 20 }
+            ],
+            spikes: [],
+            values: [
+                { ...VALUES.correct[0], x: 80, y: 740 },
+                { ...VALUES.correct[1], x: 300, y: 620 },
+                { ...VALUES.correct[2], x: 170, y: 550 },
+                { ...VALUES.correct[3], x: 70, y: 470 },
+                { ...VALUES.correct[4], x: 310, y: 390 },
+                { ...VALUES.correct[5], x: 160, y: 310 },
+                { ...VALUES.correct[6], x: 80, y: 170 },
+                { ...VALUES.correct[7], x: 250, y: 130 },
+                { ...VALUES.wrong[1], x: 150, y: 770 },
+                { ...VALUES.wrong[2], x: 310, y: 450 },
+                { ...VALUES.wrong[3], x: 140, y: 90 }
+            ],
+            flag: { x: 220, y: -10 }
+        }
+    ];
+
+    // ==================== 音频系统 ====================
+    class AudioManager {
+        constructor() {
+            this.ctx = null;
+            this.enabled = true;
+            try {
+                this.ctx = new (window.AudioContext || window.webkitAudioContext)();
+            } catch (e) {
+                this.enabled = false;
+            }
+        }
+
+        play(type) {
+            if (!this.enabled || !this.ctx) return;
+            if (this.ctx.state === 'suspended') {
+                this.ctx.resume();
+            }
+            
+            const osc = this.ctx.createOscillator();
+            const gain = this.ctx.createGain();
+            osc.connect(gain);
+            gain.connect(this.ctx.destination);
+
+            const now = this.ctx.currentTime;
+            
+            switch(type) {
+                case 'jump':
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(600, now + 0.1);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.1);
+                    osc.start(now);
+                    osc.stop(now + 0.1);
+                    break;
+                case 'collect':
+                    osc.type = 'sine';
+                    osc.frequency.setValueAtTime(523, now);
+                    osc.frequency.setValueAtTime(659, now + 0.1);
+                    osc.frequency.setValueAtTime(784, now + 0.2);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'wrong':
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(200, now);
+                    osc.frequency.exponentialRampToValueAtTime(100, now + 0.2);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.2);
+                    osc.start(now);
+                    osc.stop(now + 0.2);
+                    break;
+                case 'hurt':
+                    osc.type = 'square';
+                    osc.frequency.setValueAtTime(150, now);
+                    osc.frequency.setValueAtTime(100, now + 0.1);
+                    osc.frequency.setValueAtTime(50, now + 0.2);
+                    gain.gain.setValueAtTime(0.15, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.3);
+                    osc.start(now);
+                    osc.stop(now + 0.3);
+                    break;
+                case 'win':
+                    osc.type = 'sine';
+                    const notes = [523, 659, 784, 1047];
+                    notes.forEach((freq, i) => {
+                        osc.frequency.setValueAtTime(freq, now + i * 0.15);
+                    });
+                    gain.gain.setValueAtTime(0.12, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.6);
+                    osc.start(now);
+                    osc.stop(now + 0.6);
+                    break;
+                case 'gameover':
+                    osc.type = 'sawtooth';
+                    osc.frequency.setValueAtTime(300, now);
+                    osc.frequency.exponentialRampToValueAtTime(50, now + 0.5);
+                    gain.gain.setValueAtTime(0.1, now);
+                    gain.gain.exponentialRampToValueAtTime(0.01, now + 0.5);
+                    osc.start(now);
+                    osc.stop(now + 0.5);
+                    break;
+            }
+        }
+    }
+
+    // ==================== 粒子系统 ====================
+    class Particle {
+        constructor(x, y, color, vx, vy, life, size) {
+            this.x = x;
+            this.y = y;
+            this.color = color;
+            this.vx = vx;
+            this.vy = vy;
+            this.life = life;
+            this.maxLife = life;
+            this.size = size;
+        }
+
+        update() {
+            this.x += this.vx;
+            this.y += this.vy;
+            this.vy += 0.1;
+            this.life--;
+            return this.life > 0;
+        }
+
+        draw(ctx, cameraY) {
+            const alpha = this.life / this.maxLife;
+            ctx.fillStyle = this.color;
+            ctx.globalAlpha = alpha;
+            ctx.fillRect(this.x - this.size/2, this.y - cameraY - this.size/2, this.size, this.size);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    class FloatingText {
+        constructor(x, y, text, color) {
+            this.x = x;
+            this.y = y;
+            this.text = text;
+            this.color = color;
+            this.life = 60;
+            this.maxLife = 60;
+        }
+
+        update() {
+            this.y -= 1;
+            this.life--;
+            return this.life > 0;
+        }
+
+        draw(ctx, cameraY) {
+            const alpha = this.life / this.maxLife;
+            ctx.globalAlpha = alpha;
+            ctx.font = 'bold 18px Microsoft YaHei';
+            ctx.fillStyle = this.color;
+            ctx.strokeStyle = '#fff';
+            ctx.lineWidth = 3;
+            ctx.strokeText(this.text, this.x, this.y - cameraY);
+            ctx.fillText(this.text, this.x, this.y - cameraY);
+            ctx.globalAlpha = 1;
+        }
+    }
+
+    // ==================== 主游戏类 ====================
+    class Game {
+        constructor() {
+            this.canvas = document.getElementById('gameCanvas');
+            this.ctx = this.canvas.getContext('2d');
+            this.audio = new AudioManager();
+            
+            // 触摸输入状态
+            this.touchInput = {
+                left: false,
+                right: false,
+                jump: false
+            };
+            
+            // 设置画布尺寸
+            this.resize();
+            window.addEventListener('resize', () => this.resize());
+            window.addEventListener('orientationchange', () => {
+                setTimeout(() => this.resize(), 100);
+            });
+
+            // 游戏状态
+            this.state = 'menu';
+            this.currentLevel = 0;
+            this.score = 0;
+            this.lives = CONFIG.MAX_LIVES;
+            this.collectedValues = [];
+            
+            // 角色自定义
+            this.characterOptions = {
+                hairColor: '#2C2C2C',
+                shirtColor: '#FF6700',
+                expression: 'smile'
+            };
+            this.selectedOptions = {
+                hair: 0,
+                shirt: 0,
+                expression: 0
+            };
+            
+            // 输入处理
+            this.keys = {};
+            this.setupInput();
+            this.setupTouchControls();
+
+            // 游戏对象
+            this.player = null;
+            this.platforms = [];
+            this.values = [];
+            this.spikes = [];
+            this.flag = null;
+            this.particles = [];
+            this.floatingTexts = [];
+            this.cameraY = 0;
+            this.targetCameraY = 0;
+            this.screenShake = 0;
+            this.levelTransition = 0;
+            this.invincibleTimer = 0; // 无敌帧计时器
+            
+            // 动画帧
+            this.animFrame = 0;
+            this.frameCount = 0;
+
+            // 气泡浮动
+            this.bubbleOffset = 0;
+
+            // 开始游戏循环
+            this.gameLoop();
+        }
+
+        resize() {
+            const container = document.getElementById('gameContainer');
+            const rect = container.getBoundingClientRect();
+            const dpr = window.devicePixelRatio || 1;
+            
+            // 设置画布尺寸 - 竖屏
+            this.canvas.width = CONFIG.CANVAS_WIDTH * dpr;
+            this.canvas.height = CONFIG.CANVAS_HEIGHT * dpr;
+            this.canvas.style.width = '100%';
+            this.canvas.style.height = '100%';
+            this.ctx.scale(dpr, dpr);
+            
+            this.width = CONFIG.CANVAS_WIDTH;
+            this.height = CONFIG.CANVAS_HEIGHT;
+        }
+
+        setupInput() {
+            // 键盘输入
+            window.addEventListener('keydown', (e) => {
+                this.keys[e.code] = true;
+                
+                if (this.state === 'menu') {
+                    if (e.code === 'ArrowLeft' || e.code === 'KeyA') {
+                        this.navigateMenu(-1);
+                    } else if (e.code === 'ArrowRight' || e.code === 'KeyD') {
+                        this.navigateMenu(1);
+                    } else if (e.code === 'ArrowUp' || e.code === 'KeyW') {
+                        this.navigateMenu(-1, true);
+                    } else if (e.code === 'ArrowDown' || e.code === 'KeyS') {
+                        this.navigateMenu(1, true);
+                    } else if (e.code === 'Space' || e.code === 'Enter') {
+                        this.selectMenuItem();
+                    }
+                }
+                
+                if ((this.state === 'gameOver' || this.state === 'victory') && (e.code === 'Space' || e.code === 'Enter')) {
+                    this.state = 'menu';
+                    this.currentLevel = 0;
+                    this.score = 0;
+                    this.lives = CONFIG.MAX_LIVES;
+                    this.collectedValues = [];
+                }
+                
+                if (['Space', 'ArrowUp', 'ArrowDown', 'ArrowLeft', 'ArrowRight'].includes(e.code)) {
+                    e.preventDefault();
+                }
+            });
+
+            window.addEventListener('keyup', (e) => {
+                this.keys[e.code] = false;
+            });
+
+            // 点击输入
+            this.canvas.addEventListener('click', (e) => {
+                const rect = this.canvas.getBoundingClientRect();
+                const scaleX = this.width / rect.width;
+                const scaleY = this.height / rect.height;
+                const x = (e.clientX - rect.left) * scaleX;
+                const y = (e.clientY - rect.top) * scaleY;
+                
+                if (this.state === 'menu') {
+                    this.handleMenuClick(x, y);
+                } else if (this.state === 'gameOver' || this.state === 'victory') {
+                    if (x > 100 && x < 300 && y > 520 && y < 570) {
+                        this.state = 'menu';
+                        this.currentLevel = 0;
+                        this.score = 0;
+                        this.lives = CONFIG.MAX_LIVES;
+                        this.collectedValues = [];
+                    }
+                }
+            });
+        }
+
+        setupTouchControls() {
+            const btnLeft = document.getElementById('btnLeft');
+            const btnRight = document.getElementById('btnRight');
+            const btnJump = document.getElementById('btnJump');
+
+            // 阻止默认触摸行为
+            [btnLeft, btnRight, btnJump].forEach(btn => {
+                btn.addEventListener('touchstart', (e) => {
+                    e.preventDefault();
+                }, { passive: false });
+                btn.addEventListener('touchend', (e) => {
+                    e.preventDefault();
+                }, { passive: false });
+            });
+
+            // 左按钮
+            btnLeft.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                this.touchInput.left = true;
+                btnLeft.classList.add('active');
+            }, { passive: false });
+            btnLeft.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                this.touchInput.left = false;
+                btnLeft.classList.remove('active');
+            }, { passive: false });
+
+            // 右按钮
+            btnRight.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                this.touchInput.right = true;
+                btnRight.classList.add('active');
+            }, { passive: false });
+            btnRight.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                this.touchInput.right = false;
+                btnRight.classList.remove('active');
+            }, { passive: false });
+
+            // 跳跃按钮
+            btnJump.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                this.touchInput.jump = true;
+                btnJump.classList.add('active');
+                
+                if (this.state === 'menu') {
+                    this.selectMenuItem();
+                } else if (this.state === 'gameOver' || this.state === 'victory') {
+                    this.state = 'menu';
+                    this.currentLevel = 0;
+                    this.score = 0;
+                    this.lives = CONFIG.MAX_LIVES;
+                    this.collectedValues = [];
+                }
+            }, { passive: false });
+            btnJump.addEventListener('touchend', (e) => {
+                e.preventDefault();
+                this.touchInput.jump = false;
+                btnJump.classList.remove('active');
+            }, { passive: false });
+
+            // 菜单点击支持（触摸 + 鼠标）
+            const handleCanvasClick = (clientX, clientY) => {
+                const rect = this.canvas.getBoundingClientRect();
+                const scaleX = this.width / rect.width;
+                const scaleY = this.height / rect.height;
+                const x = (clientX - rect.left) * scaleX;
+                const y = (clientY - rect.top) * scaleY;
+                
+                if (this.state === 'menu') {
+                    this.handleMenuClick(x, y);
+                } else if (this.state === 'gameOver' || this.state === 'victory') {
+                    // 重新开始按钮区域
+                    if (x > 100 && x < 300 && y > 380 && y < 430) {
+                        this.state = 'menu';
+                        this.currentLevel = 0;
+                        this.score = 0;
+                        this.lives = CONFIG.MAX_LIVES;
+                        this.collectedValues = [];
+                    }
+                }
+            };
+            
+            this.canvas.addEventListener('touchstart', (e) => {
+                e.preventDefault();
+                const touch = e.touches[0];
+                handleCanvasClick(touch.clientX, touch.clientY);
+            }, { passive: false });
+            
+            this.canvas.addEventListener('click', (e) => {
+                handleCanvasClick(e.clientX, e.clientY);
+            });
+        }
+
+        navigateMenu(direction, vertical = false) {
+            if (vertical) {
+                this.selectedOptions.expression = (this.selectedOptions.expression + direction + 3) % 3;
+            } else {
+                this.selectedOptions.hair = (this.selectedOptions.hair + direction + 3) % 3;
+                this.selectedOptions.shirt = (this.selectedOptions.shirt + direction + 3) % 3;
+            }
+            this.audio.play('jump');
+        }
+
+        selectMenuItem() {
+            this.applyCharacterOptions();
+            this.startGame();
+            this.audio.play('collect');
+        }
+
+        handleMenuClick(x, y) {
+            // 开始按钮区域: drawButton(80, 510, 240, 52)
+            if (x > 80 && x < 320 && y > 510 && y < 562) {
+                this.applyCharacterOptions();
+                this.startGame();
+                this.audio.play('collect');
+                return;
+            }
+            
+            // 头发颜色: drawColorOptions(50, 280) → 三个选项中心在 x=100,200,300 y≈298
+            if (y > 275 && y < 325 && x > 50 && x < 350) {
+                const hairIndex = Math.floor((x - 50) / 100);
+                if (hairIndex >= 0 && hairIndex < 3) {
+                    this.selectedOptions.hair = hairIndex;
+                    this.audio.play('jump');
+                }
+                return;
+            }
+            
+            // 衣服颜色: drawColorOptions(50, 355) → 三个选项中心在 x=100,200,300 y≈373
+            if (y > 350 && y < 400 && x > 50 && x < 350) {
+                const shirtIndex = Math.floor((x - 50) / 100);
+                if (shirtIndex >= 0 && shirtIndex < 3) {
+                    this.selectedOptions.shirt = shirtIndex;
+                    this.audio.play('jump');
+                }
+                return;
+            }
+            
+            // 表情: drawExpressionOptions(50, 430) → 三个选项中心在 x=100,200,300 y≈448
+            if (y > 425 && y < 475 && x > 50 && x < 350) {
+                const expIndex = Math.floor((x - 50) / 100);
+                if (expIndex >= 0 && expIndex < 3) {
+                    this.selectedOptions.expression = expIndex;
+                    this.audio.play('jump');
+                }
+                return;
+            }
+        }
+
+        applyCharacterOptions() {
+            const hairColors = ['#2C2C2C', '#8B4513', '#FFD700'];
+            const shirtColors = ['#FF6700', '#1E90FF', '#32CD32'];
+            const expressions = ['smile', 'cool', 'wink'];
+            
+            this.characterOptions.hairColor = hairColors[this.selectedOptions.hair];
+            this.characterOptions.shirtColor = shirtColors[this.selectedOptions.shirt];
+            this.characterOptions.expression = expressions[this.selectedOptions.expression];
+        }
+
+        startGame() {
+            this.state = 'playing';
+            this.currentLevel = 0;
+            this.score = 0;
+            this.lives = CONFIG.MAX_LIVES;
+            this.collectedValues = [];
+            this.loadLevel(this.currentLevel);
+        }
+
+        loadLevel(levelIndex) {
+            const level = LEVELS[levelIndex];
+            
+            // 重置玩家 - 从底部开始
+            const startPlatform = level.platforms[0];
+            this.player = {
+                x: startPlatform.x + startPlatform.w / 2,
+                y: startPlatform.y - CONFIG.PLAYER_HEIGHT,
+                vx: 0,
+                vy: 0,
+                width: CONFIG.PLAYER_WIDTH,
+                height: CONFIG.PLAYER_HEIGHT,
+                onGround: true,
+                facing: 1,
+                state: 'idle',
+                animTimer: 0,
+                jumpPressed: false
+            };
+            
+            // 加载平台
+            this.platforms = [...level.platforms];
+            
+            // 加载气泡 - 确保间距
+            this.values = this.ensureBubbleDistance([...level.values]);
+            
+            // 加载尖刺
+            this.spikes = [...level.spikes];
+            
+            // 旗帜位置
+            this.flag = {...level.flag};
+            
+            // 重置摄像机 - 从底部开始
+            this.cameraY = 0;
+            this.targetCameraY = 0;
+            
+            // 粒子和文字
+            this.particles = [];
+            this.floatingTexts = [];
+            
+            // 关卡过渡
+            this.levelTransition = 180;
+            this.invincibleTimer = 0;
+        }
+
+        ensureBubbleDistance(values) {
+            const MIN_DIST = CONFIG.MIN_BUBBLE_DISTANCE;
+            const processed = [];
+            
+            values.forEach(val => {
+                let attempts = 0;
+                let valid = true;
+                
+                while (attempts < 100) {
+                    valid = true;
+                    for (const existing of processed) {
+                        const dx = val.x - existing.x;
+                        const dy = val.baseY - existing.baseY;
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist < MIN_DIST) {
+                            valid = false;
+                            // 调整位置
+                            val.x = existing.x + (Math.random() > 0.5 ? 1 : -1) * (MIN_DIST + Math.random() * 50);
+                            val.y = existing.baseY + (Math.random() > 0.5 ? 1 : -1) * (MIN_DIST + Math.random() * 50);
+                            // 边界检查
+                            val.x = Math.max(30, Math.min(CONFIG.CANVAS_WIDTH - 30, val.x));
+                            val.y = Math.max(50, Math.min(LEVELS[this.currentLevel].height - 50, val.y));
+                            break;
+                        }
+                    }
+                    if (valid) break;
+                    attempts++;
+                }
+                
+                val.baseY = val.y;
+                val.collected = false;
+                processed.push(val);
+            });
+            
+            return processed;
+        }
+
+        update() {
+            if (this.state !== 'playing') return;
+            
+            this.frameCount++;
+            this.animFrame++;
+            this.bubbleOffset = Math.sin(this.frameCount * 0.05) * 5;
+            
+            // 关卡过渡
+            if (this.levelTransition > 0) {
+                this.levelTransition--;
+            }
+            
+            // 更新摄像机 - 双向跟随玩家
+            if (this.player) {
+                const level = LEVELS[this.currentLevel];
+                const targetY = this.player.y - this.height * 0.5;
+                // 摄像机在关卡范围内跟随玩家
+                this.targetCameraY = Math.max(0, Math.min(level.height - this.height, targetY));
+                this.cameraY += (this.targetCameraY - this.cameraY) * 0.08;
+            }
+            
+            // 玩家输入
+            const moveLeft = this.keys['ArrowLeft'] || this.keys['KeyA'] || this.touchInput.left;
+            const moveRight = this.keys['ArrowRight'] || this.keys['KeyD'] || this.touchInput.right;
+            const jump = this.keys['Space'] || this.keys['ArrowUp'] || this.keys['KeyW'] || this.touchInput.jump;
+            
+            if (this.player) {
+                // 水平移动
+                if (moveLeft) {
+                    this.player.vx -= CONFIG.MOVE_SPEED * 0.3;
+                    this.player.facing = -1;
+                }
+                if (moveRight) {
+                    this.player.vx += CONFIG.MOVE_SPEED * 0.3;
+                    this.player.facing = 1;
+                }
+                
+                // 跳跃
+                if (jump && this.player.onGround && !this.player.jumpPressed) {
+                    this.player.vy = CONFIG.JUMP_FORCE;
+                    this.player.onGround = false;
+                    this.player.jumpPressed = true;
+                    this.audio.play('jump');
+                }
+                if (!jump) {
+                    this.player.jumpPressed = false;
+                }
+                
+                // 物理
+                this.player.vx *= CONFIG.FRICTION;
+                this.player.vx = Math.max(-CONFIG.MOVE_SPEED, Math.min(CONFIG.MOVE_SPEED, this.player.vx));
+                this.player.vy += CONFIG.GRAVITY;
+                this.player.vy = Math.min(10, this.player.vy); // 限制最大下落速度防穿透
+                
+                this.player.x += this.player.vx;
+                this.player.y += this.player.vy;
+                
+                // 边界
+                if (this.player.x < 0) this.player.x = 0;
+                if (this.player.x > CONFIG.CANVAS_WIDTH) this.player.x = CONFIG.CANVAS_WIDTH;
+                
+                // 平台碰撞
+                this.player.onGround = false;
+                for (const plat of this.platforms) {
+                    if (this.player.x + this.player.width / 2 > plat.x &&
+                        this.player.x - this.player.width / 2 < plat.x + plat.w) {
+                        const playerBottom = this.player.y + this.player.height;
+                        const prevBottom = playerBottom - this.player.vy;
+                        // 落下碰撞 - 检测从平台上方穿过
+                        if (this.player.vy > 0 &&
+                            prevBottom <= plat.y + 5 &&
+                            playerBottom >= plat.y) {
+                            this.player.y = plat.y - this.player.height;
+                            this.player.vy = 0;
+                            this.player.onGround = true;
+                        }
+                    }
+                }
+                
+                // (尖刺已移除，仅保留干扰气泡作为挑战)
+                
+                // 气泡碰撞
+                for (const val of this.values) {
+                    if (!val.collected) {
+                        const dx = this.player.x - val.x;
+                        const dy = this.player.y + this.player.height / 2 - (val.baseY + this.bubbleOffset);
+                        const dist = Math.sqrt(dx * dx + dy * dy);
+                        if (dist < CONFIG.BUBBLE_SIZE + 10) {
+                            val.collected = true;
+                            this.score += val.points;
+                            this.collectedValues.push(val.name);
+                            
+                            // 粒子效果
+                            for (let i = 0; i < 15; i++) {
+                                const angle = Math.random() * Math.PI * 2;
+                                const speed = 2 + Math.random() * 3;
+                                const color = val.points > 0 ? '#FFD700' : '#FF5252';
+                                this.particles.push(new Particle(
+                                    val.x, val.baseY,
+                                    color,
+                                    Math.cos(angle) * speed,
+                                    Math.sin(angle) * speed - 2,
+                                    30 + Math.random() * 20,
+                                    4 + Math.random() * 4
+                                ));
+                            }
+                            
+                            const text = val.points > 0 ? `+${val.points}` : val.points.toString();
+                            const textColor = val.points > 0 ? '#FFD700' : '#FF5252';
+                            this.floatingTexts.push(new FloatingText(val.x, val.baseY, text, textColor));
+                            
+                            if (val.points > 0) {
+                                this.audio.play('collect');
+                            } else {
+                                this.audio.play('wrong');
+                            }
+                        }
+                    }
+                }
+                
+                // 旗帜碰撞 - 通关
+                if (this.flag) {
+                    const dx = this.player.x - this.flag.x;
+                    const dy = this.player.y - this.flag.y;
+                    if (Math.abs(dx) < 40 && Math.abs(dy) < 60) {
+                        this.completeLevel();
+                    }
+                }
+                
+                // 掉落检测 - 掉出屏幕底部
+                if (this.player.y > this.cameraY + this.height + 100) {
+                    this.takeDamage();
+                }
+                
+                // 玩家状态
+                if (!this.player.onGround) {
+                    this.player.state = 'jumping';
+                } else if (Math.abs(this.player.vx) > 0.5) {
+                    this.player.state = 'running';
+                } else {
+                    this.player.state = 'idle';
+                }
+                
+                if (this.player.state === 'running') {
+                    this.player.animTimer++;
+                } else {
+                    this.player.animTimer = 0;
+                }
+            }
+            
+            // 粒子更新
+            this.particles = this.particles.filter(p => p.update());
+            this.floatingTexts = this.floatingTexts.filter(t => t.update());
+            
+            // 屏幕震动
+            if (this.screenShake > 0) {
+                this.screenShake--;
+            }
+            
+            // 无敌计时
+            if (this.invincibleTimer > 0) {
+                this.invincibleTimer--;
+            }
+        }
+
+        checkSpikeCollision(spike) {
+            const playerBottom = this.player.y + this.player.height;
+            const playerLeft = this.player.x - this.player.width / 2;
+            const playerRight = this.player.x + this.player.width / 2;
+            
+            return playerBottom > spike.y && 
+                   playerBottom < spike.y + spike.h + 10 &&
+                   playerRight > spike.x &&
+                   playerLeft < spike.x + spike.w;
+        }
+
+        takeDamage() {
+            // 无敌期间不受伤害
+            if (this.invincibleTimer > 0) return;
+            
+            this.lives--;
+            this.audio.play('hurt');
+            this.screenShake = 10;
+            this.invincibleTimer = 90; // 1.5秒无敌
+            
+            // 粒子效果
+            for (let i = 0; i < 15; i++) {
+                const angle = Math.random() * Math.PI * 2;
+                const speed = 3 + Math.random() * 4;
+                this.particles.push(new Particle(
+                    this.player.x, this.player.y + this.player.height / 2,
+                    '#FF5252',
+                    Math.cos(angle) * speed,
+                    Math.sin(angle) * speed,
+                    40 + Math.random() * 20,
+                    5 + Math.random() * 5
+                ));
+            }
+            
+            if (this.lives <= 0) {
+                this.state = 'gameOver';
+                this.audio.play('gameover');
+            } else {
+                // 重置位置到起点
+                const level = LEVELS[this.currentLevel];
+                const startPlatform = level.platforms[0];
+                this.player.x = startPlatform.x + startPlatform.w / 2;
+                this.player.y = startPlatform.y - CONFIG.PLAYER_HEIGHT;
+                this.player.vx = 0;
+                this.player.vy = 0;
+                // 重置摄像机到起点位置
+                this.targetCameraY = Math.max(0, startPlatform.y - this.height * 0.5);
+                this.cameraY = this.targetCameraY;
+            }
+        }
+
+        completeLevel() {
+            this.audio.play('win');
+            
+            if (this.currentLevel < LEVELS.length - 1) {
+                this.currentLevel++;
+                this.loadLevel(this.currentLevel);
+            } else {
+                this.state = 'victory';
+            }
+        }
+
+        draw() {
+            // 清屏
+            this.ctx.clearRect(0, 0, this.width, this.height);
+            
+            if (this.screenShake > 0) {
+                this.ctx.save();
+                this.ctx.translate(
+                    (Math.random() - 0.5) * 8,
+                    (Math.random() - 0.5) * 8
+                );
+            }
+            
+            switch(this.state) {
+                case 'menu':
+                    this.drawMenu();
+                    break;
+                case 'playing':
+                    this.drawGame();
+                    break;
+                case 'gameOver':
+                    this.drawGame();
+                    this.drawGameOver();
+                    break;
+                case 'victory':
+                    this.drawGame();
+                    this.drawVictory();
+                    break;
+            }
+
+            if (this.screenShake > 0) {
+                this.ctx.restore();
+            }
+        }
+
+        drawMenu() {
+            this.drawMenuBackground();
+
+            // 标题区域 - 带圆角卡片背景
+            this.ctx.save();
+            this.ctx.fillStyle = 'rgba(255,255,255,0.85)';
+            this.ctx.beginPath();
+            this.ctx.roundRect(20, 20, 360, 90, 16);
+            this.ctx.fill();
+            this.ctx.shadowColor = 'rgba(255,103,0,0.15)';
+            this.ctx.shadowBlur = 12;
+            this.ctx.fill();
+            this.ctx.restore();
+
+            // 标题
+            this.ctx.fillStyle = '#FF6700';
+            this.ctx.font = 'bold 32px Microsoft YaHei';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('价值观大冒险', this.width / 2, 58);
+
+            // 副标题
+            this.ctx.fillStyle = '#999';
+            this.ctx.font = '14px Microsoft YaHei';
+            this.ctx.fillText('创建你的角色，开始冒险之旅', this.width / 2, 85);
+
+            // 角色预览区域 - 带卡片背景
+            this.ctx.save();
+            this.ctx.fillStyle = 'rgba(255,255,255,0.9)';
+            this.ctx.beginPath();
+            this.ctx.roundRect(30, 125, 340, 350, 16);
+            this.ctx.fill();
+            this.ctx.restore();
+
+            // 角色预览大圆圈背景
+            this.ctx.fillStyle = '#FFF5E6';
+            this.ctx.beginPath();
+            this.ctx.arc(this.width / 2, 195, 55, 0, Math.PI * 2);
+            this.ctx.fill();
+            this.ctx.strokeStyle = '#FFD4A8';
+            this.ctx.lineWidth = 2;
+            this.ctx.stroke();
+            
+            // 角色预览
+            this.drawCharacterPreview(this.width / 2, 195);
+
+            // 标签样式：左侧竖线 + 文字
+            this.drawSectionLabel('头发颜色', 265);
+            this.drawColorOptions(50, 280, ['#2C2C2C', '#8B4513', '#FFD700'], 'hair', ['黑色', '棕色', '金色']);
+
+            this.drawSectionLabel('衣服颜色', 340);
+            this.drawColorOptions(50, 355, ['#FF6700', '#1E90FF', '#32CD32'], 'shirt', ['活力橙', '冷静蓝', '清新绿']);
+
+            this.drawSectionLabel('表情', 415);
+            this.drawExpressionOptions(50, 430);
+
+            // 开始按钮
+            this.drawButton(80, 510, 240, 52, '开始冒险', true);
+
+            // 底部提示
+            this.ctx.fillStyle = '#bbb';
+            this.ctx.font = '12px Microsoft YaHei';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('点击颜色/表情选择 · 点击按钮开始', this.width / 2, 590);
+            this.ctx.fillText('键盘操作: ← → 选择 · 空格 开始', this.width / 2, 610);
+        }
+
+        drawSectionLabel(text, y) {
+            // 左侧小竖线装饰
+            this.ctx.fillStyle = '#FF6700';
+            this.ctx.fillRect(50, y - 10, 3, 14);
+            // 标签文字
+            this.ctx.fillStyle = '#333';
+            this.ctx.font = 'bold 14px Microsoft YaHei';
+            this.ctx.textAlign = 'left';
+            this.ctx.fillText(text, 60, y);
+            this.ctx.textAlign = 'center';
+        }
+
+        drawColorOptions(x, y, colors, type, labels) {
+            const optionWidth = 100;
+            colors.forEach((color, i) => {
+                const cx = x + i * optionWidth + optionWidth / 2;
+                const cy = y + 18;
+                const selected = this.selectedOptions[type] === i;
+                
+                // 选中状态 - 背景高亮
+                if (selected) {
+                    this.ctx.fillStyle = '#FFF0E0';
+                    this.ctx.beginPath();
+                    this.ctx.roundRect(cx - 40, cy - 22, 80, 50, 12);
+                    this.ctx.fill();
+                    this.ctx.strokeStyle = '#FF6700';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.stroke();
+                }
+                
+                // 颜色圆圈
+                this.ctx.beginPath();
+                this.ctx.arc(cx, cy, 15, 0, Math.PI * 2);
+                this.ctx.fillStyle = color;
+                this.ctx.fill();
+                if (selected) {
+                    this.ctx.strokeStyle = '#FF6700';
+                    this.ctx.lineWidth = 3;
+                } else {
+                    this.ctx.strokeStyle = '#ddd';
+                    this.ctx.lineWidth = 1;
+                }
+                this.ctx.stroke();
+                
+                // 选中打勾
+                if (selected) {
+                    this.ctx.fillStyle = '#fff';
+                    this.ctx.font = 'bold 14px sans-serif';
+                    this.ctx.textAlign = 'center';
+                    this.ctx.fillText('✓', cx, cy + 5);
+                }
+                
+                // 标签文字
+                this.ctx.fillStyle = selected ? '#FF6700' : '#999';
+                this.ctx.font = '11px Microsoft YaHei';
+                this.ctx.textAlign = 'center';
+                this.ctx.fillText(labels[i], cx, cy + 30);
+            });
+        }
+
+        drawMenuBackground() {
+            // 天空渐变
+            const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
+            gradient.addColorStop(0, '#FFF0E0');
+            gradient.addColorStop(1, '#FFE4C4');
+            this.ctx.fillStyle = gradient;
+            this.ctx.fillRect(0, 0, this.width, this.height);
+
+            // 云朵装饰
+            this.drawCloud(80, 50, 0.7);
+            this.drawCloud(250, 80, 0.9);
+            this.drawCloud(320, 40, 0.6);
+
+            // 地面
+            this.ctx.fillStyle = '#8BC34A';
+            this.ctx.fillRect(0, this.height - 50, this.width, 50);
+            this.ctx.fillStyle = '#795548';
+            this.ctx.fillRect(0, this.height - 25, this.width, 25);
+
+            // 装饰云朵
+            this.drawCloud(60, this.height - 40, 0.5);
+            this.drawCloud(this.width - 80, this.height - 35, 0.4);
+        }
+
+        drawCharacterPreview(x, y) {
+            this.drawPixelCharacter(x, y - 15, {
+                hairColor: ['#2C2C2C', '#8B4513', '#FFD700'][this.selectedOptions.hair],
+                shirtColor: ['#FF6700', '#1E90FF', '#32CD32'][this.selectedOptions.shirt],
+                expression: ['smile', 'cool', 'wink'][this.selectedOptions.expression],
+                facing: 1,
+                state: 'idle',
+                animFrame: this.animFrame
+            });
+        }
+
+        drawOptionCircles(x, y, options, type) {
+            const colors = type === 'hair' 
+                ? ['#2C2C2C', '#8B4513', '#FFD700']
+                : ['#FF6700', '#1E90FF', '#32CD32'];
+
+            options.forEach((opt, i) => {
+                const cx = x + i * 70;
+                
+                // 外圈
+                this.ctx.beginPath();
+                this.ctx.arc(cx, y, 20, 0, Math.PI * 2);
+                this.ctx.fillStyle = '#fff';
+                this.ctx.fill();
+                this.ctx.strokeStyle = this.selectedOptions[type] === opt ? '#FF6700' : '#ddd';
+                this.ctx.lineWidth = this.selectedOptions[type] === opt ? 3 : 1;
+                this.ctx.stroke();
+
+                // 内圈
+                this.ctx.beginPath();
+                this.ctx.arc(cx, y, 14, 0, Math.PI * 2);
+                this.ctx.fillStyle = colors[opt];
+                this.ctx.fill();
+            });
+        }
+
+        drawExpressionOptions(x, y) {
+            const expressions = ['smile', 'cool', 'wink'];
+            const labels = ['😊 微笑', '😎 酷', '😉 眨眼'];
+            const optionWidth = 100;
+            
+            expressions.forEach((exp, i) => {
+                const cx = x + i * optionWidth + optionWidth / 2;
+                const cy = y + 18;
+                const selected = this.selectedOptions.expression === i;
+                
+                // 选中状态 - 背景高亮
+                if (selected) {
+                    this.ctx.fillStyle = '#FFF0E0';
+                    this.ctx.beginPath();
+                    this.ctx.roundRect(cx - 42, cy - 22, 84, 50, 12);
+                    this.ctx.fill();
+                    this.ctx.strokeStyle = '#FF6700';
+                    this.ctx.lineWidth = 2;
+                    this.ctx.stroke();
+                } else {
+                    this.ctx.fillStyle = '#FAFAFA';
+                    this.ctx.beginPath();
+                    this.ctx.roundRect(cx - 42, cy - 22, 84, 50, 12);
+                    this.ctx.fill();
+                    this.ctx.strokeStyle = '#eee';
+                    this.ctx.lineWidth = 1;
+                    this.ctx.stroke();
+                }
+
+                // Emoji + 标签
+                this.ctx.fillStyle = selected ? '#FF6700' : '#888';
+                this.ctx.font = '13px Microsoft YaHei';
+                this.ctx.textAlign = 'center';
+                this.ctx.fillText(labels[i], cx, cy + 5);
+            });
+        }
+
+        drawButton(x, y, w, h, text, active) {
+            this.ctx.fillStyle = active ? '#FF6700' : '#ccc';
+            this.ctx.beginPath();
+            this.ctx.roundRect(x, y, w, h, 12);
+            this.ctx.fill();
+
+            this.ctx.fillStyle = '#fff';
+            this.ctx.font = 'bold 20px Microsoft YaHei';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText(text, x + w/2, y + h/2 + 7);
+        }
+
+        drawGame() {
+            // 背景
+            this.drawBackground();
+
+            // 平台
+            this.drawPlatforms();
+
+            // (尖刺已移除)
+
+            // 旗帜
+            this.drawFlag();
+
+            // 价值观气泡（统一外观）
+            this.drawValues();
+
+            // 玩家（无敌时闪烁）
+            if (this.player) {
+                const isInvincible = this.invincibleTimer > 0;
+                if (!isInvincible || Math.floor(this.frameCount / 4) % 2 === 0) {
+                    this.drawPixelCharacter(
+                        this.player.x,
+                        this.player.y - this.cameraY,
+                        {...this.characterOptions, ...{
+                            facing: this.player.facing,
+                            state: this.player.state,
+                            animFrame: this.player.animTimer
+                        }}
+                    );
+                }
+            }
+
+            // 粒子和浮动文字
+            this.particles.forEach(p => p.draw(this.ctx, this.cameraY));
+            this.floatingTexts.forEach(t => t.draw(this.ctx, this.cameraY));
+
+            // HUD
+            this.drawHUD();
+
+            // 关卡过渡
+            if (this.levelTransition > 0) {
+                this.drawLevelTransition();
+            }
+        }
+
+        drawBackground() {
+            const level = LEVELS[this.currentLevel];
+            const levelHeight = level.height;
+            
+            // 天空渐变 - 根据摄像机位置变化
+            const skyProgress = Math.min(1, this.cameraY / levelHeight);
+            const gradient = this.ctx.createLinearGradient(0, 0, 0, this.height);
+            
+            // 从下往上，天空颜色逐渐变化
+            const topColor = this.interpolateColor('#87CEEB', '#FFA500', skyProgress);
+            const bottomColor = this.interpolateColor('#FFF5E6', '#FFE4CC', skyProgress);
+            
+            gradient.addColorStop(0, topColor);
+            gradient.addColorStop(1, bottomColor);
+            this.ctx.fillStyle = gradient;
+            this.ctx.fillRect(0, 0, this.width, this.height);
+
+            // 远景装饰（视差效果）
+            const parallax = this.cameraY * 0.3;
+            this.ctx.fillStyle = 'rgba(255, 215, 180, 0.3)';
+            
+            // 绘制远处的山丘
+            for (let i = 0; i < 5; i++) {
+                const hillY = (i * 300 - parallax % 300 + 500) - this.cameraY * 0.2;
+                if (hillY > -100 && hillY < this.height + 100) {
+                    this.ctx.beginPath();
+                    this.ctx.arc(this.width / 2 + (i - 2) * 150, hillY + 200, 200, 0, Math.PI * 2);
+                    this.ctx.fill();
+                }
+            }
+
+            // 云朵
+            this.drawCloud(80, 100 - parallax % 200, 0.7);
+            this.drawCloud(250, 150 - parallax % 250, 0.8);
+            this.drawCloud(350, 80 - parallax % 180, 0.6);
+            
+            // 根据高度显示的地面/底部
+            if (this.cameraY < 100) {
+                this.ctx.fillStyle = '#8BC34A';
+                this.ctx.fillRect(0, this.height - 40, this.width, 40);
+                this.ctx.fillStyle = '#795548';
+                this.ctx.fillRect(0, this.height - 20, this.width, 20);
+            }
+        }
+
+        interpolateColor(color1, color2, factor) {
+            const c1 = this.hexToRgb(color1);
+            const c2 = this.hexToRgb(color2);
+            const r = Math.round(c1.r + (c2.r - c1.r) * factor);
+            const g = Math.round(c1.g + (c2.g - c1.g) * factor);
+            const b = Math.round(c1.b + (c2.b - c1.b) * factor);
+            return `rgb(${r},${g},${b})`;
+        }
+
+        hexToRgb(hex) {
+            const result = /^#?([a-f\d]{2})([a-f\d]{2})([a-f\d]{2})$/i.exec(hex);
+            return result ? {
+                r: parseInt(result[1], 16),
+                g: parseInt(result[2], 16),
+                b: parseInt(result[3], 16)
+            } : { r: 255, g: 255, b: 255 };
+        }
+
+        drawCloud(x, y, scale) {
+            this.ctx.fillStyle = 'rgba(255, 255, 255, 0.8)';
+            this.ctx.beginPath();
+            this.ctx.arc(x, y, 22 * scale, 0, Math.PI * 2);
+            this.ctx.arc(x + 22 * scale, y - 8 * scale, 18 * scale, 0, Math.PI * 2);
+            this.ctx.arc(x + 44 * scale, y, 22 * scale, 0, Math.PI * 2);
+            this.ctx.arc(x + 22 * scale, y + 4 * scale, 15 * scale, 0, Math.PI * 2);
+            this.ctx.fill();
+        }
+
+        drawPlatforms() {
+            this.platforms.forEach(plat => {
+                const screenY = plat.y - this.cameraY;
+                if (screenY > -plat.h && screenY < this.height + plat.h) {
+                    // 平台主体
+                    this.ctx.fillStyle = '#8D6E63';
+                    this.ctx.fillRect(plat.x, screenY, plat.w, plat.h);
+                    
+                    // 平台顶部（草地）
+                    this.ctx.fillStyle = '#8BC34A';
+                    this.ctx.fillRect(plat.x, screenY, plat.w, 8);
+                    
+                    // 砖块纹理
+                    this.ctx.strokeStyle = '#6D4C41';
+                    this.ctx.lineWidth = 1;
+                    for (let bx = 0; bx < plat.w; bx += 18) {
+                        this.ctx.strokeRect(plat.x + bx, screenY + 8, 18, 10);
+                    }
+                }
+            });
+        }
+
+        drawSpikes() {
+            this.ctx.fillStyle = '#666';
+            this.spikes.forEach(spike => {
+                const screenY = spike.y - this.cameraY;
+                if (screenY > -spike.h && screenY < this.height + spike.h) {
+                    const numSpikes = Math.floor(spike.w / 12);
+                    for (let i = 0; i < numSpikes; i++) {
+                        this.ctx.beginPath();
+                        this.ctx.moveTo(spike.x + i * 12, screenY + spike.h);
+                        this.ctx.lineTo(spike.x + i * 12 + 6, screenY);
+                        this.ctx.lineTo(spike.x + i * 12 + 12, screenY + spike.h);
+                        this.ctx.fill();
+                    }
+                }
+            });
+        }
+
+        drawFlag() {
+            const screenY = this.flag.y - this.cameraY;
+            if (screenY > -100 && screenY < this.height + 100) {
+                // 旗杆
+                this.ctx.fillStyle = '#8D6E63';
+                this.ctx.fillRect(this.flag.x + 12, screenY, 6, 80);
+                
+                // 旗帜
+                this.ctx.fillStyle = '#FF6700';
+                this.ctx.beginPath();
+                this.ctx.moveTo(this.flag.x + 18, screenY);
+                this.ctx.lineTo(this.flag.x + 55, screenY + 20);
+                this.ctx.lineTo(this.flag.x + 18, screenY + 40);
+                this.ctx.fill();
+
+                // 旗星
+                this.ctx.fillStyle = '#FFD700';
+                this.drawStar(this.flag.x + 36, screenY + 20, 10);
+
+                // 终点文字
+                this.ctx.fillStyle = '#FF6700';
+                this.ctx.font = 'bold 12px Microsoft YaHei';
+                this.ctx.textAlign = 'center';
+                this.ctx.fillText('终点', this.flag.x + 15, screenY - 8);
+            }
+        }
+
+        drawStar(cx, cy, size) {
+            this.ctx.beginPath();
+            for (let i = 0; i < 5; i++) {
+                const angle = (i * 4 * Math.PI / 5) - Math.PI / 2;
+                const x = cx + Math.cos(angle) * size;
+                const y = cy + Math.sin(angle) * size;
+                if (i === 0) this.ctx.moveTo(x, y);
+                else this.ctx.lineTo(x, y);
+            }
+            this.ctx.closePath();
+            this.ctx.fill();
+        }
+
+        drawValues() {
+            // 统一外观：所有气泡都是橙色，无法区分对错
+            this.values.forEach(val => {
+                if (!val.collected) {
+                    const screenY = val.baseY + this.bubbleOffset - this.cameraY;
+                    if (screenY > -50 && screenY < this.height + 50) {
+                        const x = val.x;
+                        const y = screenY;
+                        const size = CONFIG.BUBBLE_SIZE;
+                        
+                        // 气泡（统一橙色）
+                        this.ctx.beginPath();
+                        this.ctx.arc(x, y, size, 0, Math.PI * 2);
+                        
+                        // 统一橙色渐变
+                        const gradient = this.ctx.createRadialGradient(
+                            x - size * 0.3, y - size * 0.3, 0,
+                            x, y, size
+                        );
+                        gradient.addColorStop(0, '#FF8C00');
+                        gradient.addColorStop(1, '#FF6700');
+                        
+                        this.ctx.fillStyle = gradient;
+                        this.ctx.fill();
+                        
+                        // 气泡高光
+                        this.ctx.fillStyle = 'rgba(255,255,255,0.4)';
+                        this.ctx.beginPath();
+                        this.ctx.arc(x - size * 0.3, y - size * 0.3, size * 0.25, 0, Math.PI * 2);
+                        this.ctx.fill();
+
+                        // 气泡边框（统一橙色）
+                        this.ctx.strokeStyle = '#E65100';
+                        this.ctx.lineWidth = 2;
+                        this.ctx.stroke();
+
+                        // 文字（白色）
+                        this.ctx.fillStyle = '#fff';
+                        this.ctx.font = '9px Microsoft YaHei';
+                        this.ctx.textAlign = 'center';
+                        this.ctx.fillText(val.name, x, y + 3);
+                    }
+                }
+            });
+        }
+
+        drawPixelCharacter(x, y, options) {
+            const { hairColor, shirtColor, expression, facing, state, animFrame } = options;
+            
+            this.ctx.save();
+            this.ctx.translate(x, y);
+            this.ctx.scale(facing, 1);
+            
+            // 身体
+            this.ctx.fillStyle = shirtColor;
+            this.ctx.fillRect(-9, 14, 18, 16);
+            
+            // 腿
+            const legOffset = state === 'running' ? Math.sin(animFrame * 0.8) * 3 : 0;
+            this.ctx.fillStyle = '#333';
+            this.ctx.fillRect(-7, 30, 5, 7 + legOffset);
+            this.ctx.fillRect(2, 30, 5, 7 - legOffset);
+            
+            // 脚
+            this.ctx.fillStyle = shirtColor;
+            this.ctx.fillRect(-9, 35 + legOffset, 7, 3);
+            this.ctx.fillRect(2, 35 - legOffset, 7, 3);
+            
+            // 手臂
+            const armOffset = state === 'jumping' ? -6 : (state === 'running' ? Math.sin(animFrame * 0.8) * 4 : 0);
+            this.ctx.fillStyle = shirtColor;
+            this.ctx.fillRect(-12, 16 + armOffset, 5, 8);
+            this.ctx.fillRect(7, 16 - armOffset, 5, 8);
+            
+            // 手
+            this.ctx.fillStyle = '#FFCC80';
+            this.ctx.fillRect(-12, 22 + armOffset, 5, 3);
+            this.ctx.fillRect(7, 22 - armOffset, 5, 3);
+            
+            // 头
+            this.ctx.fillStyle = '#FFCC80';
+            this.ctx.fillRect(-9, 0, 18, 16);
+            
+            // 头发
+            this.ctx.fillStyle = hairColor;
+            this.ctx.fillRect(-10, -2, 20, 9);
+            this.ctx.fillRect(-11, 0, 3, 7);
+            this.ctx.fillRect(8, 0, 3, 7);
+            
+            // 眼睛
+            this.ctx.fillStyle = '#333';
+            if (expression === 'smile') {
+                this.ctx.fillRect(-5, 7, 3, 3);
+                this.ctx.fillRect(2, 7, 3, 3);
+                // 微笑
+                this.ctx.beginPath();
+                this.ctx.arc(0, 10, 3, 0, Math.PI);
+                this.ctx.stroke();
+            } else if (expression === 'cool') {
+                // 墨镜
+                this.ctx.fillStyle = '#333';
+                this.ctx.fillRect(-7, 5, 5, 4);
+                this.ctx.fillRect(2, 5, 5, 4);
+                this.ctx.fillRect(-2, 6, 4, 2);
+            } else if (expression === 'wink') {
+                this.ctx.fillRect(-5, 7, 3, 3);
+                this.ctx.fillRect(3, 7, 2, 2);
+                // 腮红
+                this.ctx.fillStyle = '#FFAB91';
+                this.ctx.fillRect(-7, 10, 2, 2);
+                this.ctx.fillRect(5, 10, 2, 2);
+            }
+            
+            this.ctx.restore();
+        }
+
+        drawHUD() {
+            // 背景条
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.5)';
+            this.ctx.fillRect(0, 0, this.width, 45);
+            
+            // 分数
+            this.ctx.fillStyle = '#fff';
+            this.ctx.font = 'bold 18px Microsoft YaHei';
+            this.ctx.textAlign = 'left';
+            this.ctx.fillText(`分数: ${this.score}`, 15, 28);
+            
+            // 生命值
+            for (let i = 0; i < CONFIG.MAX_LIVES; i++) {
+                const hx = 130 + i * 28;
+                if (i < this.lives) {
+                    this.drawHeart(hx, 15, 10, '#FF5252');
+                } else {
+                    this.drawHeart(hx, 15, 10, '#666');
+                }
+            }
+            
+            // 关卡
+            this.ctx.fillStyle = '#fff';
+            this.ctx.font = '14px Microsoft YaHei';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText(`第${this.currentLevel + 1}关: ${LEVELS[this.currentLevel].name}`, this.width / 2, 28);
+            
+            // 已收集价值观（简化显示）
+            this.ctx.textAlign = 'right';
+            this.ctx.font = '11px Microsoft YaHei';
+            const collected = this.collectedValues.slice(-2).join(', ');
+            if (collected) {
+                this.ctx.fillText(`已收集: ${collected}...`, this.width - 15, 28);
+            }
+        }
+
+        drawHeart(x, y, size, color) {
+            this.ctx.fillStyle = color;
+            this.ctx.beginPath();
+            this.ctx.moveTo(x, y + size * 0.3);
+            this.ctx.bezierCurveTo(x, y, x - size, y, x - size, y + size * 0.3);
+            this.ctx.bezierCurveTo(x - size, y + size * 0.6, x, y + size, x, y + size);
+            this.ctx.bezierCurveTo(x, y + size, x + size, y + size * 0.6, x + size, y + size * 0.3);
+            this.ctx.bezierCurveTo(x + size, y, x, y, x, y + size * 0.3);
+            this.ctx.fill();
+        }
+
+        drawLevelTransition() {
+            const alpha = Math.sin(this.levelTransition / 180 * Math.PI);
+            this.ctx.fillStyle = `rgba(0, 0, 0, ${alpha * 0.7})`;
+            this.ctx.fillRect(0, 0, this.width, this.height);
+            
+            if (this.levelTransition > 90) {
+                this.ctx.fillStyle = '#FF6700';
+                this.ctx.font = 'bold 42px Microsoft YaHei';
+                this.ctx.textAlign = 'center';
+                this.ctx.fillText(`第${this.currentLevel + 1}关`, this.width / 2, this.height / 2 - 20);
+                this.ctx.font = '24px Microsoft YaHei';
+                this.ctx.fillText(LEVELS[this.currentLevel].name, this.width / 2, this.height / 2 + 25);
+            }
+        }
+
+        drawGameOver() {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.7)';
+            this.ctx.fillRect(0, 0, this.width, this.height);
+            
+            this.ctx.fillStyle = '#FF5252';
+            this.ctx.font = 'bold 48px Microsoft YaHei';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('游戏结束', this.width / 2, this.height / 2 - 60);
+            
+            this.ctx.fillStyle = '#fff';
+            this.ctx.font = '22px Microsoft YaHei';
+            this.ctx.fillText(`最终得分: ${this.score}`, this.width / 2, this.height / 2);
+            this.ctx.fillText(`到达关卡: 第${this.currentLevel + 1}关`, this.width / 2, this.height / 2 + 35);
+            
+            this.drawButton(100, 520, 200, 50, '返回主菜单', true);
+        }
+
+        drawVictory() {
+            this.ctx.fillStyle = 'rgba(0, 0, 0, 0.8)';
+            this.ctx.fillRect(0, 0, this.width, this.height);
+            
+            // 庆祝动画
+            const time = Date.now() / 100;
+            for (let i = 0; i < 15; i++) {
+                const px = (Math.sin(time + i) * 0.5 + 0.5) * this.width;
+                const py = (Math.cos(time * 0.7 + i * 2) * 0.5 + 0.5) * this.height;
+                this.ctx.fillStyle = ['#FF6700', '#FFD700', '#FF5252'][i % 3];
+                this.ctx.beginPath();
+                this.ctx.arc(px, py, 6, 0, Math.PI * 2);
+                this.ctx.fill();
+            }
+
+            this.ctx.fillStyle = '#FFD700';
+            this.ctx.font = 'bold 38px Microsoft YaHei';
+            this.ctx.textAlign = 'center';
+            this.ctx.fillText('🎉 通关成功! 🎉', this.width / 2, 80);
+            
+            this.ctx.fillStyle = '#FF6700';
+            this.ctx.font = 'bold 28px Microsoft YaHei';
+            this.ctx.fillText(`总分: ${this.score}分`, this.width / 2, 130);
+            
+            // 收集的价值观列表
+            this.ctx.fillStyle = '#fff';
+            this.ctx.font = '14px Microsoft YaHei';
+            const uniqueValues = [...new Set(this.collectedValues)];
+            this.ctx.fillText('已收集的价值观:', this.width / 2, 175);
+            
+            const startY = 200;
+            for (let i = 0; i < uniqueValues.length; i++) {
+                const row = Math.floor(i / 2);
+                const col = i % 2;
+                const vx = this.width / 2 - 100 + col * 160;
+                const vy = startY + row * 28;
+                
+                this.ctx.fillStyle = '#FF6700';
+                this.ctx.fillText('✓', vx - 50, vy);
+                this.ctx.fillStyle = '#fff';
+                this.ctx.fillText(uniqueValues[i], vx, vy);
+            }
+
+            // 鼓励语
+            this.ctx.fillStyle = '#FFD700';
+            this.ctx.font = '18px Microsoft YaHei';
+            const encouragements = [
+                '价值观学习小达人！',
+                '继续传递正能量！',
+                '你就是最棒的价值达人！'
+            ];
+            this.ctx.fillText(encouragements[Math.floor(this.score / 30) % 3], this.width / 2, 340);
+            
+            this.drawButton(100, 380, 200, 50, '再来一次', true);
+        }
+
+        gameLoop() {
+            this.update();
+            this.draw();
+            requestAnimationFrame(() => this.gameLoop());
+        }
+    }
+
+    // 启动游戏
+    window.onload = () => {
+        new Game();
+    };
+    </script>
+</body>
+</html>
